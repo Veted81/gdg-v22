@@ -1,0 +1,66 @@
+{
+  "expo": {
+    "name": "GDG",
+    "slug": "gdg",
+    "version": "1.7.0",
+    "sdkVersion": "52.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "gdg",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0D0D0D"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gdg.mobile"
+    },
+    "android": {
+      "package": "com.gdg.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#0D0D0D"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#4CAF50"
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Permitir acesso aos contatos para enviar convites."
+        }
+      ],
+      "@react-native-community/datetimepicker"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "supabaseUrl": "https://cwynbmuqpaieorlytehm.supabase.co",
+      "supabaseAnonKey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3eW5ibXVxcGFpZW9ybHl0ZWhtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjcxMzUwNzEsImV4cCI6MjA4MjcxMTA3MX0.PE25qOi3oWcNc1VesXSpT8yZ9tAOuPdIR9nEz7kQQGE",
+      "eas": {
+        "projectId": "e0266a7e-83e9-4f0c-9918-068e90e4d551"
+      },
+      "router": {
+        "origin": false
+      }
+    },
+    "owner": "veted81"
+  }
+}

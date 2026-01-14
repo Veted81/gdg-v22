@@ -1,0 +1,409 @@
+import { View, Text, Pressable, ActivityIndicator, StyleSheet } from 'react-native';
+import { useAuth } from '@/contexts/AuthContext';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { router } from 'expo-router';
+import { useTheme } from "@/contexts/ThemeContext";
+import { TrafficLightLogo } from '@/components/TrafficLightLogo';
+import { supabase } from '@/lib/supabase';
+import { useEffect, useState, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
+
+export default function HomeScreen() {
+  const { user, profile, loading, needsUsername } = useAuth();
+  const { t } = useLanguage();
+  const { colors } = useTheme();
+  const [pendingCount, setPendingCount] = useState(0);
+  const [greenCount, setGreenCount] = useState(0);
+  const [yellowCount, setYellowCount] = useState(0);
+  const [redCount, setRedCount] = useState(0);
+  const [messageCount, setMessageCount] = useState(0);
+  const [todayEventsCount, setTodayEventsCount] = useState(0);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const checkData = async () => {
+      try {
+        const { data: allEvents } = await supabase
+          .from('events')
+          .select('id')
+          .gte('event_date', new Date().toISOString().split('T')[0]);
+
+        if (allEvents && allEvents.length > 0) {
+          const { data: myResponses } = await supabase
+            .from('responses')
+            .select('event_id')
+            .eq('user_id', user.id);
+
+          const respondedIds = new Set(myResponses?.map(r => r.event_id) || []);
+          const unanswered = allEvents.filter(e => !respondedIds.has(e.id));
+          setPendingCount(unanswered.length);
+        } else {
+          setPendingCount(0);
+        }
+
+        const { data: myEvents } = await supabase
+          .from('events')
+          .select('id')
+          .eq('created_by', user.id);
+
+        if (myEvents && myEvents.length > 0) {
+          const eventIds = myEvents.map(e => e.id);
+
+          const { data: responses } = await supabase
+            .from('responses')
+            .select('signal, reason, read')
+            .in('event_id', eventIds);
+
+          if (responses && responses.length > 0) {
+            const green = responses.filter(r => r.signal === 'green' && r.read !== true).length;
+            const yellow = responses.filter(r => r.signal === 'yellow' && r.read !== true).length;
+            const red = responses.filter(r => r.signal === 'red' && r.read !== true).length;
+            const messages = responses.filter(r =>
+              r.signal === "red" &&
+              r.reason &&
+              !["work", "family", "health", "traffic", "tired", "money"].includes(r.reason) &&
+              r.read !== true
+            ).length;
+
+            setGreenCount(green);
+            setYellowCount(yellow);
+            setRedCount(red);
+            setMessageCount(messages);        // Buscar eventos de hoje que eu respondi GO        const today = new Date().toISOString().split('T')[0];        const { data: myGoResponses } = await supabase          .from('responses')          .select('event_id')          .eq('user_id', user.id)          .eq('signal', 'green');                if (myGoResponses && myGoResponses.length > 0) {          const goEventIds = myGoResponses.map(r => r.event_id);          const { data: todayEvents } = await supabase            .from('events')            .select('id')            .eq('event_date', today)            .in('id', goEventIds);          setTodayEventsCount(todayEvents?.length || 0);        } else {          setTodayEventsCount(0);        }
+          }
+        }
+      } catch (err) {
+        console.log('Erro:', err);
+      }
+    };
+
+    checkData();
+  }, [user]);
+
+  // Recarregar dados quando a tela receber foco
+  useFocusEffect(
+    useCallback(() => {
+      if (user) {
+        const checkData = async () => {
+          try {
+            const { data: myEvents } = await supabase
+              .from("events")
+              .select("id")
+              .eq("created_by", user.id);
+
+            if (myEvents && myEvents.length > 0) {
+              const eventIds = myEvents.map(e => e.id);
+
+              const { data: responses } = await supabase
+                .from("responses")
+                .select("signal, reason, read")
+                .in("event_id", eventIds);
+
+              if (responses && responses.length > 0) {
+                const green = responses.filter(r => r.signal === "green" && r.read !== true).length;
+                const yellow = responses.filter(r => r.signal === "yellow" && r.read !== true).length;
+                const red = responses.filter(r => r.signal === "red" && r.read !== true).length;
+                setGreenCount(green);
+                setYellowCount(yellow);
+                setRedCount(red);
+                const messages = responses.filter(r => r.signal === "red" && r.reason && !["work", "family", "health", "traffic", "tired", "money"].includes(r.reason) && r.read !== true).length;
+                setMessageCount(messages);        // Buscar eventos de hoje que eu respondi GO        const today = new Date().toISOString().split('T')[0];        const { data: myGoResponses } = await supabase          .from('responses')          .select('event_id')          .eq('user_id', user.id)          .eq('signal', 'green');                if (myGoResponses && myGoResponses.length > 0) {          const goEventIds = myGoResponses.map(r => r.event_id);          const { data: todayEvents } = await supabase            .from('events')            .select('id')            .eq('event_date', today)            .in('id', goEventIds);          setTodayEventsCount(todayEvents?.length || 0);        } else {          setTodayEventsCount(0);        }
+              }
+            }
+          } catch (err) {
+            console.log("Erro ao recarregar:", err);
+          }
+        };
+        checkData();
+      }
+    }, [user])
+  );
+
+  if (loading) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#4CAF50" />
+      </View>
+    );
+  }
+
+  if (needsUsername) {
+    router.replace('/(auth)/username');
+    return null;
+  }
+
+  const handleYellowPress = () => {
+    if (pendingCount > 0) {
+      router.push('/respond');
+    }
+  };
+
+  const handleGreenPress = () => {
+    // Contador atualiza baseado no banco
+    router.push({ pathname: '/responses', params: { filter: 'green' } });
+  };
+
+  const handleYellowLetterPress = () => {
+    // Contador atualiza baseado no banco
+    router.push({ pathname: '/responses', params: { filter: 'yellow' } });
+  };
+
+  const handleRedPress = () => {
+    // Mostra todas respostas vermelhas
+    // Contador atualiza baseado no banco
+    // Contador atualiza baseado no banco
+    router.push({ pathname: '/responses', params: { filter: 'red' } });
+  };
+
+  const handleMailboxPress = () => {
+    // Contador atualiza baseado no banco
+    // Contador atualiza baseado no banco
+    router.push({ pathname: '/responses', params: { filter: 'messages' } });
+  };
+
+  const showGreenBadge = greenCount > 0;
+  const showYellowBadge = yellowCount > 0;
+  const showRedBadge = redCount > 0;
+  const showMailbox = messageCount > 0;
+
+  return (
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.push('/profile')}>
+          <Text style={styles.headerIcon}>👤</Text>
+        </Pressable>
+        <Pressable onPress={() => router.push('/settings')}>
+          <Text style={styles.headerIcon}>⚙️</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.gdgContainer}>
+        <Pressable onPress={handleGreenPress} style={styles.gdgLetter}>
+          <Text style={[styles.gdgText, { color: '#4CAF50' }]}>G</Text>
+          {showGreenBadge && (
+            <View style={[styles.gdgBadge, { backgroundColor: '#4CAF50' }]}>
+              <Text style={styles.gdgBadgeText}>{greenCount}</Text>
+            </View>
+          )}
+        </Pressable>
+
+        <Pressable onPress={handleYellowLetterPress} style={styles.gdgLetter}>
+          <Text style={[styles.gdgText, { color: '#FFC107' }]}>D</Text>
+          {showYellowBadge && (
+            <View style={[styles.gdgBadge, { backgroundColor: '#FFC107' }]}>
+              <Text style={[styles.gdgBadgeText, { color: '#000' }]}>{yellowCount}</Text>
+            </View>
+          )}
+        </Pressable>
+
+        <Pressable onPress={handleRedPress} style={styles.gdgLetter}>
+          <Text style={[styles.gdgText, { color: '#F44336' }]}>G</Text>
+          {showRedBadge && (
+            <View style={[styles.gdgBadge, { backgroundColor: '#F44336' }]}>
+              <Text style={styles.gdgBadgeText}>{redCount}</Text>
+            </View>
+          )}
+        </Pressable>
+      </View>
+
+      <Text style={styles.username}>@{profile?.username || 'user'}</Text>
+
+      <View style={styles.mainContent}>
+        <TrafficLightLogo
+          size="normal"
+          pendingCount={pendingCount}
+          onYellowPress={handleYellowPress}
+        />
+
+        <View style={styles.createEventRow}>
+          <Pressable
+            style={styles.createButton}
+            onPress={() => router.push('/create')}
+          >
+            <Text style={styles.createButtonText}>{t('createEvent')}</Text>
+          </Pressable>
+
+          {showMailbox && (
+            <Pressable onPress={handleMailboxPress} style={styles.mailbox}>
+              <Text style={styles.mailboxIcon}>📬</Text>
+              <View style={styles.mailboxBadge}>
+                <Text style={styles.mailboxBadgeText}>{messageCount}</Text>
+              </View>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={styles.taglineContainer}>
+          <Text style={[styles.taglineWord, { color: '#4CAF50' }]}>Go </Text>
+          <Text style={[styles.taglineWord, { color: '#FFC107' }]}>Don't </Text>
+          <Text style={[styles.taglineWord, { color: '#F44336' }]}>Go</Text>
+        </View>
+        <Text style={styles.subtitle}>Silent Orchestration</Text>
+      </View>
+
+      {/* Legenda traduzida */}
+      <View style={styles.legendContainer}>
+        <View style={styles.legendItem}>
+          <Text style={[styles.legendLetter, { color: '#4CAF50' }]}>G</Text>
+          <Text style={styles.legendText}>{t('accepted')}</Text>
+          <Text style={styles.legendEmoji}>😊</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <Text style={[styles.legendLetter, { color: '#FFC107' }]}>D</Text>
+          <Text style={styles.legendText}>{t('thinking')}</Text>
+          <Text style={styles.legendEmoji}>🤔</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <Text style={[styles.legendLetter, { color: '#F44336' }]}>G</Text>
+          <Text style={styles.legendText}>{t('declined')}</Text>
+          <Text style={styles.legendEmoji}>😢</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0D0D0D',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: '#0D0D0D',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingHorizontal: 24,
+    paddingTop: 50,
+    paddingBottom: 5,
+  },
+  headerIcon: {
+    fontSize: 28,
+    color: '#FFF',
+  },
+  gdgContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 24,
+    marginTop: 5,
+  },
+  gdgLetter: {
+    alignItems: 'center',
+  },
+  gdgText: {
+    fontSize: 64,
+    fontWeight: 'bold',
+  },
+  gdgBadge: {
+    borderRadius: 12,
+    minWidth: 24,
+    height: 24,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    marginTop: 2,
+  },
+  gdgBadgeText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: 'bold',
+  },
+  username: {
+    fontSize: 18,
+    color: '#888',
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 8,
+  },
+  mainContent: {
+    alignItems: 'center',
+    gap: 15,
+  },
+  createEventRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 10,
+  },
+  createButton: {
+    backgroundColor: '#4CAF50',
+    paddingVertical: 16,
+    paddingHorizontal: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  createButtonText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: 'bold',
+    letterSpacing: 2,
+  },
+  mailbox: {
+    position: 'relative',
+    padding: 8,
+  },
+  mailboxIcon: {
+    fontSize: 36,
+  },
+  mailboxBadge: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    backgroundColor: '#F44336',
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  mailboxBadgeText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  taglineContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    marginTop: 5,
+  },
+  taglineWord: {
+    fontSize: 22,
+    fontWeight: 'bold',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#666',
+    fontStyle: 'italic',
+  },
+  legendContainer: {
+    position: 'absolute',
+    bottom: 90,
+    left: 20,
+    gap: 6,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  legendLetter: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    width: 18,
+  },
+  legendText: {
+    fontSize: 12,
+    color: '#FFF',
+    width: 70,
+  },
+  legendEmoji: {
+    fontSize: 12,
+  },
+});
